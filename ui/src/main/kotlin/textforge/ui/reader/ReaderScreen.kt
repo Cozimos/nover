@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import textforge.ui.NovelColors
+import funda.ui.NovelColors
 
 @Composable
 fun ReaderScreen(
