@@ -165,8 +165,7 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
     private fun cleanWord(raw: String): String {
     return raw
         .trim()
-        .trim(',', '.', '\'', '"', ':', ';', '!', '?', '(', ')', '[', ']', '{', '}',
-            'â€œ', 'â€', 'â€˜', 'â€™', 'Â«', 'Â»', 'â€”', '-', 'â€“')
+        .trim { it in ",.'\":;!?()[]{}â€œâ€â€˜â€™Â«Â»â€”-â€“" }
         .trim()
 }
 

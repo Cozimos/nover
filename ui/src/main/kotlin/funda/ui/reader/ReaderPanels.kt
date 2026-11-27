@@ -135,7 +135,7 @@ internal fun BoxScope.ReaderPanels(
                        dispatch(ReaderIntent.SetDictionaryQuery(
                             clipboard.getText()?.text.orEmpty()
                             .trim()
-                            .trim(',', '.', '\'', '"', ':', ';', '!', '?', '(', ')', '[', ']', 'â€œ', 'â€', 'â€˜', 'â€™')
+                            .trim { it in ",.'\":;!?()[]{}â€œâ€â€˜â€™" }
 ))
                         dispatch(ReaderIntent.ShowMenu(false))
                         dispatch(ReaderIntent.ShowDictionarySearch(true))
