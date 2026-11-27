@@ -160,7 +160,7 @@ fun ReaderScreen(
                             if (up != null && !up.isConsumed) {
                                 val x = down.position.x
                                 when {
-                                    x < size.width * 0.15f -> {
+                                    x < size.width * 0.18f -> {
                                         if (currentPage > 0) send(ReaderIntent.SetPage(currentPage - 1))
                                         else if (currentChapter > 0) goTo(currentChapter - 1)
                                     }

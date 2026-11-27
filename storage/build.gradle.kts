@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "textforge.storage"
+    namespace = "funda.storage"
     compileSdk = 36
 
     defaultConfig { minSdk = 23 }

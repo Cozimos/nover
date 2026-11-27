@@ -42,7 +42,7 @@ internal fun BoxScope.ReaderPanels(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val tocPageSize = 15
+    val tocPageSize = 13
 
 
 
@@ -182,7 +182,7 @@ internal fun BoxScope.ReaderPanels(
                     val pageCount = (state.chapters.size + tocPageSize - 1) / tocPageSize
                     val start = state.tocPage * tocPageSize
                     val end = minOf(start + tocPageSize, state.chapters.size)
-                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
                     itemsIndexed(state.chapters.subList(start, end)) { index, chapter ->
                     val chapterIndex = start + index
                     val isCurrent = chapterIndex == state.chapter

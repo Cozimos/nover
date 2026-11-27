@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TextForge"
+rootProject.name = "FunDa"
 
 include(
     ":app",

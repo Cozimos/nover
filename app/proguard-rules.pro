@@ -1,4 +1,4 @@
-# TextForge release shrinker rules.
+# FunDa release shrinker rules.
 # Keep runtime annotations and generic signatures used by Android/Kotlin libraries.
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
