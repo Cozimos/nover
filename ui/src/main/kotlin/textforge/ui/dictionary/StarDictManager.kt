@@ -1,4 +1,4 @@
-package funda.ui.dictionary
+package textforge.ui.dictionary
 
 import android.content.Context
 import android.net.Uri

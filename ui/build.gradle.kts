@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "funda.ui"
+    namespace = "textforge.ui"
     compileSdk = 36
 
     defaultConfig {

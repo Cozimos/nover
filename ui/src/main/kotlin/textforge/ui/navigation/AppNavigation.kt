@@ -1,4 +1,4 @@
-package funda.navigation
+package textforge.navigation
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -15,9 +15,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import funda.storage.NovelStore
-import funda.ui.library.LibraryScreen
-import funda.ui.reader.ReaderScreen
+import textforge.storage.NovelStore
+import textforge.ui.library.LibraryScreen
+import textforge.ui.reader.ReaderScreen
 
 @Composable
 fun AppNavigation(

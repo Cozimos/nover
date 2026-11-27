@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "funda.app"
+    namespace = "textforge.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "funda.app"
+        applicationId = "textforge.app"
         minSdk = 23
         targetSdk = 36
         versionCode = 4

@@ -1,4 +1,4 @@
-package funda
+package textforge
 
 import android.content.Intent
 import android.net.Uri
@@ -8,8 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
-import funda.navigation.AppNavigation
-import funda.ui.AppTypography
+import textforge.navigation.AppNavigation
+import textforge.ui.AppTypography
 
 class MainActivity : ComponentActivity() {
 private val incomingUri = mutableStateOf<Uri?>(null)

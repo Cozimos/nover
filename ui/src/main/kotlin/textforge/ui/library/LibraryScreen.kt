@@ -1,4 +1,4 @@
-package funda.ui.library
+package textforge.ui.library
 
 import android.content.Context
 import android.net.Uri
@@ -28,8 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import funda.storage.NovelMetadata
-import funda.storage.NovelStore
+import textforge.storage.NovelMetadata
+import textforge.storage.NovelStore
 
 
 /** One immutable library snapshot, including the state of the single import flow. */
@@ -227,7 +227,7 @@ fun LibraryScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(novel.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "Tap to read Â· Long-press to delete",
+                                        "Tap to read · Long-press to delete",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -252,7 +252,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { dispatch(LibraryIntent.DismissDelete) },
             title = { Text("Delete book?") },
-            text = { Text("â€œ${novel.title}â€ and its reading progress will be removed from this device.") },
+            text = { Text("“${novel.title}” and its reading progress will be removed from this device.") },
             confirmButton = {
                 TextButton(onClick = { dispatch(LibraryIntent.Delete(novel.id)) }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
@@ -276,7 +276,7 @@ fun NovelFilePicker(
         onSelected(uri)
     }
     if (importing) {
-        Text("Importingâ€¦ keep the app open")
+        Text("Importing… keep the app open")
     } else {
         Button(onClick = { picker.launch(arrayOf("text/*", "text/markdown")) }) {
             Text("Import novel")

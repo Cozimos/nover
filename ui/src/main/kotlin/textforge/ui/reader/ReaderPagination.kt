@@ -1,5 +1,6 @@
-package funda.ui.reader
+package textforge.ui.reader
 
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,7 +16,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import funda.ui.components.appendSegment
+import textforge.ui.components.appendSegment
 
 // ---------------------------------------------------------------------------
 // Tuning knobs (measurement only, they do not change how anything looks)
@@ -67,32 +68,92 @@ internal data class ReaderPageBlock(
 /** All geometry and typography values are grouped into one layout key. */
 internal data class ReaderLayoutKey(
     val widthPx: Int,
-    val cardWidthPx: Int,
     val heightPx: Int,
     val density: Float,
     val fontScale: Float,
     val style: TextStyle
 )
 
+/**
+ * Pagination results for at most three chapters (previous / current / next).
+ * Never the whole book: a page list is only valid for one chapter at one
+ * layout key, so a size, font or card-geometry change simply misses the cache.
+ */
+internal class ReaderPageCache {
+    private class Entry(val key: ReaderLayoutKey, val pages: List<List<ReaderPageBlock>>)
+
+    private val lru = LruCache<Int, Entry>(3)
+
+    fun get(chapter: Int, key: ReaderLayoutKey): List<List<ReaderPageBlock>>? =
+        lru.get(chapter)?.takeIf { it.key == key }?.pages
+
+    fun put(chapter: Int, key: ReaderLayoutKey, pages: List<List<ReaderPageBlock>>) {
+        lru.put(chapter, Entry(key, pages))
+    }
+}
+
+private fun ReaderLayoutKey.isMeasured() = widthPx > 1 && heightPx > 1
+
 @Composable
 internal fun rememberReaderPages(
     chapter: Int,
     blocks: List<ChapterBlock>,
     key: ReaderLayoutKey,
-    density: Density
+    density: Density,
+    cache: ReaderPageCache
 ): List<List<ReaderPageBlock>> {
     val measurer = rememberTextMeasurer()
-    var pages by remember(chapter, blocks, key) {
-        mutableStateOf<List<List<ReaderPageBlock>>>(emptyList())
+    var pages by remember(chapter, key) {
+        mutableStateOf(cache.get(chapter, key) ?: emptyList())
     }
 
     // Parsing is already complete in the Model; only CPU pagination happens here.
     LaunchedEffect(chapter, blocks, key) {
-        pages = withContext(Dispatchers.Default) {
+        // Skip the placeholder layout that exists before the first real measurement.
+        if (blocks.isEmpty() || !key.isMeasured()) return@LaunchedEffect
+        val hit = cache.get(chapter, key)
+        if (hit != null) {
+            pages = hit
+            return@LaunchedEffect
+        }
+        val result = withContext(Dispatchers.Default) {
             calculateReaderPages(blocks, key, density, measurer)
         }
+        cache.put(chapter, key, result)
+        pages = result
     }
     return pages
+}
+
+/**
+ * Once the current chapter is paginated, quietly paginate chapter+1 and chapter-1
+ * so a chapter switch is a cache hit. Uses its own TextMeasurer so it never
+ * shares measurer state with the foreground pagination.
+ */
+@Composable
+internal fun PrefetchAdjacentPages(
+    chapter: Int,
+    lastChapter: Int,
+    key: ReaderLayoutKey,
+    density: Density,
+    cache: ReaderPageCache,
+    ready: Boolean,
+    blocksFor: suspend (Int) -> List<ChapterBlock>?
+) {
+    val measurer = rememberTextMeasurer()
+    LaunchedEffect(chapter, key, ready) {
+        if (!ready || !key.isMeasured()) return@LaunchedEffect
+        for (target in intArrayOf(chapter + 1, chapter - 1)) {
+            if (target < 0 || target > lastChapter) continue
+            if (cache.get(target, key) != null) continue
+            val blocks = blocksFor(target) ?: continue
+            if (blocks.isEmpty()) continue
+            val pages = withContext(Dispatchers.Default) {
+                calculateReaderPages(blocks, key, density, measurer)
+            }
+            cache.put(target, key, pages)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -117,8 +178,8 @@ internal fun calculateReaderPages(
     val paragraphPad = with(density) { 8.dp.roundToPx() } * 2
     val headingPad = with(density) { 10.dp.roundToPx() } * 2
     val cardPad = with(density) { ReaderCardSpaceV.roundToPx() }
-    // Card width is part of the layout key, so it is stable for this pagination pass.
-    val cardWidth = key.cardWidthPx.coerceIn(1, widthPx)
+    val cardWidth = (widthPx - with(density) { ReaderCardSpaceH.roundToPx() })
+        .coerceAtLeast(1)
 
     fun finishPage() {
         if (page.isNotEmpty()) {

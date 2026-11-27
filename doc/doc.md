@@ -1,11 +1,11 @@
-# TextForge
+# FunDa
 
-TextForge is a Markdown novel reader built with Kotlin and Jetpack Compose. It imports text/Markdown novels, indexes chapter boundaries by UTF-8 byte offsets, parses one requested chapter at a time, and restores reading progress.
+FunDa is a Markdown novel reader built with Kotlin and Jetpack Compose. It imports text/Markdown novels, indexes chapter boundaries by UTF-8 byte offsets, parses one requested chapter at a time, and restores reading progress.
 
 ## Project structure
 
 ```text
-TextForge/
+FunDa/
 ├── app/                 # Android entry point and manifest
 ├── parser/              # Markdown parser and chapter byte index
 ├── storage/             # Source files, metadata, index and progress

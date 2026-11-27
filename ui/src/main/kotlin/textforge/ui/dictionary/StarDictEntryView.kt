@@ -1,4 +1,4 @@
-package funda.ui.dictionary
+package textforge.ui.dictionary
 
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme

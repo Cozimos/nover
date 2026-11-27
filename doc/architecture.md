@@ -1,8 +1,8 @@
-# TextForge architecture
+# FunDa architecture
 
 ## MVI flow
 
-TextForge's feature screens follow the direct Model → View → Intent loop:
+FunDa's feature screens follow the direct Model → View → Intent loop:
 
 1. **Model / State** is an immutable snapshot (`ReaderState`, `LibraryState`).
 2. **View** observes the snapshot and only renders it (`ReaderScreen`, `ReaderPanels`, `LibraryScreen`).
@@ -30,3 +30,11 @@ Parsed chapter JSON files, neighbour prefetch, chapter windows and parsing cache
 ## Reduced source layout
 
 The project now has four Gradle modules: `app`, `ui`, `storage` and `parser`. Navigation and the document-picker UI were moved into `ui` rather than maintained as tiny stand-alone modules. Related source files were consolidated: parser types/indexing/parser, storage models/store, navigation routes, theme values, and text-rendering components. The number of Kotlin source files was reduced from 23 to 13 while keeping separate files for genuinely separate responsibilities such as the reader model, page renderer, and reader panels.
+
+## Chapter caches
+
+Memory only, never the whole book (cards use a different width/padding, so page lists are valid only per chapter and layout key):
+
+- `ReaderViewModel.blockCache`: parsed blocks for previous / current / next chapter.
+- `ReaderPageCache`: paginated pages for the same three chapters, keyed by `ReaderLayoutKey`; any size, font or density change misses and repaginates.
+- After the current chapter is paginated, `PrefetchAdjacentPages` loads and paginates chapter ±1 in the background, so a chapter switch is a cache hit.

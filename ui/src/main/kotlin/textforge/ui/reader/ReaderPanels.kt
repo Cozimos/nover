@@ -1,4 +1,4 @@
-package funda.ui.reader
+package textforge.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
@@ -6,9 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,14 +20,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import funda.ui.NovelColors
-import funda.ui.dictionary.StarDictManager
+import textforge.ui.NovelColors
+import textforge.ui.dictionary.StarDictManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import funda.ui.dictionary.StarDictEntryView
+import textforge.ui.dictionary.StarDictEntryView
 
 /**
  * All reader chrome and secondary panels live outside the page renderer.
@@ -60,7 +59,7 @@ internal fun BoxScope.ReaderPanels(
                 modifier = Modifier.statusBarsPadding().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) { Text("â† Library") }
+                TextButton(onClick = onBack) { Text("← Library") }
                 Spacer(Modifier.weight(1f))
                 Text("${state.chapter + 1} / ${state.chapters.size}")
             }
@@ -72,17 +71,28 @@ internal fun BoxScope.ReaderPanels(
         modifier = Modifier.align(Alignment.BottomCenter)
     ) {
         Surface(color = NovelColors.MenuBackground, modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(15.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
+                IconButton(
+                    onClick = { dispatch(ReaderIntent.NavigateToChapter(state.chapter - 1)) },
+                    enabled = state.chapter > 0
+                ) {
+                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous chapter")
+                }
                 FilledTonalButton(
                     onClick = { dispatch(ReaderIntent.ShowMenu(true)) },
                     shape = RoundedCornerShape(50.dp)
                 ) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Reader menu")
-                    Spacer(Modifier.width(8.dp))
                     Text("Reader Menu")
+                }
+                IconButton(
+                    onClick = { dispatch(ReaderIntent.NavigateToChapter(state.chapter + 1)) },
+                    enabled = state.chapter < state.lastChapter
+                ) {
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next chapter")
                 }
             }
         }
@@ -97,31 +107,7 @@ internal fun BoxScope.ReaderPanels(
                 modifier = Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding()
             ) {
                 Text("Reader Tools", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { dispatch(ReaderIntent.NavigateToChapter(state.chapter - 1)) },
-                        enabled = state.chapter > 0,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Previous")
-                    }
-                    OutlinedButton(
-                        onClick = { dispatch(ReaderIntent.NavigateToChapter(state.chapter + 1)) },
-                        enabled = state.chapter < state.lastChapter,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Next")
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Default.ArrowForward, contentDescription = null)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
                 Button(
                     onClick = { dispatch(ReaderIntent.ShowContents(true)) },
                     modifier = Modifier.fillMaxWidth()
@@ -135,7 +121,7 @@ internal fun BoxScope.ReaderPanels(
                        dispatch(ReaderIntent.SetDictionaryQuery(
                             clipboard.getText()?.text.orEmpty()
                             .trim()
-                            .trim { it in ",.'\":;!?()[]{}â€œâ€â€˜â€™" }
+                            .trim(',', '.', '\'', '"', ':', ';', '!', '?', '(', ')', '[', ']', '“', '”', '‘', '’')
 ))
                         dispatch(ReaderIntent.ShowMenu(false))
                         dispatch(ReaderIntent.ShowDictionarySearch(true))
@@ -159,7 +145,7 @@ internal fun BoxScope.ReaderPanels(
                     Text("Text size: ${state.layout.fontSizeSp.toInt()}", modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = {
                         dispatch(ReaderIntent.SetFontSize(state.layout.fontSizeSp - 1f))
-                    }) { Text("âˆ’") }
+                    }) { Text("−") }
                     OutlinedButton(onClick = {
                         dispatch(ReaderIntent.SetFontSize(state.layout.fontSizeSp + 1f))
                     }) { Text("+") }
@@ -338,7 +324,7 @@ internal fun BoxScope.ReaderPanels(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column {
-                                    Text("${result.chapterTitle} Â· Chapter ${result.chapter + 1}", fontWeight = FontWeight.Bold)
+                                    Text("${result.chapterTitle} · Chapter ${result.chapter + 1}", fontWeight = FontWeight.Bold)
                                     Text(result.snippet, maxLines = 3)
                                 }
                             }

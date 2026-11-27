@@ -1,4 +1,4 @@
-package funda.ui.components
+package textforge.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import funda.parser.NovelBlock
+import textforge.parser.NovelBlock
 
 @Composable
 fun HeadingComponent(

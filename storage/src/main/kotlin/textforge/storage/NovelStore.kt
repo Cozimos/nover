@@ -1,16 +1,15 @@
-package funda.storage
+package textforge.storage
 
 import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
-import funda.parser.ChapterIndex
-import funda.parser.ChapterIndexer
-import funda.parser.NovelBlock
-import funda.parser.NovelParser
+import textforge.parser.ChapterIndex
+import textforge.parser.ChapterIndexer
+import textforge.parser.NovelBlock
+import textforge.parser.NovelParser
 import java.io.File
-import java.io.FileInputStream
-import java.nio.ByteBuffer
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
@@ -18,7 +17,8 @@ import java.util.UUID
  *
  * Only the original text, chapter byte index, metadata and reading progress are
  * persisted. Parsed chapter data is deliberately NOT written to disk: the
- * reader asks for one chapter, which is read and parsed on an IO dispatcher.
+ * reader asks for one chapter, which is read and parsed on an IO dispatcher
+ * (the reader keeps only prev/current/next in memory).
  */
 object NovelStore {
     private const val SESSION_PREFS = "reading_session"
@@ -128,23 +128,21 @@ object NovelStore {
         }
     }
 
-    /** Read and parse exactly one chapter from its byte range. No parsed cache. */
+    /** Read and parse exactly one chapter by index (re-reads index.json). */
     fun getChapterBlocks(context: Context, id: String, chapter: Int): List<NovelBlock> {
         val metadata = getChapters(context, id).getOrNull(chapter)
             ?: error("Chapter $chapter does not exist")
+        return getChapterBlocks(context, id, metadata)
+    }
+
+    /** Read and parse one chapter from its byte range; the caller already holds the index. */
+    fun getChapterBlocks(context: Context, id: String, metadata: ChapterIndex): List<NovelBlock> {
         val length = (metadata.endByte - metadata.startByte).coerceAtLeast(0L)
         require(length <= Int.MAX_VALUE) { "Chapter is too large to read" }
         val bytes = ByteArray(length.toInt())
-        val source = File(folder(context, id), "source.md")
-        FileInputStream(source).channel.use { channel ->
-            val buffer = ByteBuffer.wrap(bytes)
-            var position = metadata.startByte
-            while (buffer.hasRemaining()) {
-                val count = channel.read(buffer, position)
-                if (count < 0) error("Unexpected end of novel while reading chapter $chapter")
-                if (count == 0) continue
-                position += count
-            }
+        RandomAccessFile(File(folder(context, id), "source.md"), "r").use { source ->
+            source.seek(metadata.startByte)
+            source.readFully(bytes)
         }
         return NovelParser.parse(bytes.toString(Charsets.UTF_8)).blocks
     }

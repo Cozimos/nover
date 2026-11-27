@@ -1,4 +1,4 @@
-package funda.ui.reader
+package textforge.ui.reader
 
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import funda.ui.NovelColors
+import textforge.ui.NovelColors
 
 @Composable
 fun ReaderScreen(
@@ -92,9 +91,6 @@ fun ReaderScreen(
             .background(NovelColors.Background)
     ) {
 
-        if (state.isLoading || state.isLoadingChapter) {
-            CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center))
-        }
         state.error?.let { message ->
             Text(
                 text = message,
@@ -123,37 +119,34 @@ fun ReaderScreen(
                 send(ReaderIntent.SetLayout(measuredLayout))
             }
 
-            // Dismiss the reader menu when the displayed page/chapter or available
-            // screen geometry changes (for example, rotation or window resizing).
-            LaunchedEffect(
-                currentChapter,
-                currentPage,
-                measuredLayout.widthPx,
-                measuredLayout.heightPx
-            ) {
-                send(ReaderIntent.ShowMenu(false))
-            }
-
             val pageTextStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = state.layout.fontSizeSp.sp,
                 lineHeight = state.layout.fontSizeSp.sp
             )
             val layoutKey = ReaderLayoutKey(
                 widthPx = state.layout.widthPx,
-                cardWidthPx = (state.layout.widthPx - with(density) {
-                    ReaderCardSpaceH.roundToPx()
-                }).coerceAtLeast(1),
                 heightPx = state.layout.heightPx,
                 density = state.layout.density,
                 fontScale = state.layout.fontScale,
                 style = pageTextStyle
             )
 
+            val pageCache = remember { ReaderPageCache() }
             val pages = rememberReaderPages(
                 chapter = currentChapter,
                 blocks = state.chapterBlocks,
                 key = layoutKey,
-                density = density
+                density = density,
+                cache = pageCache
+            )
+            PrefetchAdjacentPages(
+                chapter = currentChapter,
+                lastChapter = lastChapter,
+                key = layoutKey,
+                density = density,
+                cache = pageCache,
+                ready = pages.isNotEmpty(),
+                blocksFor = { viewModel.blocksFor(it) }
             )
 
             LaunchedEffect(currentChapter, pages.size) {
@@ -173,19 +166,19 @@ fun ReaderScreen(
                             val up = waitForUpOrCancellation()
                             if (up != null && !up.isConsumed) {
                                 val x = down.position.x
-                                val y = down.position.y
                                 when {
                                     x < size.width * 0.18f -> {
                                         if (currentPage > 0) send(ReaderIntent.SetPage(currentPage - 1))
                                         else if (currentChapter > 0) goTo(currentChapter - 1)
                                     }
                                     x > size.width * 0.85f -> {
-                                        if (currentPage < pages.lastIndex) send(ReaderIntent.SetPage(currentPage + 1))
-                                        else if (currentChapter < lastChapter) goTo(currentChapter + 1)
+                                        when {
+                                            pages.isEmpty() -> Unit
+                                            currentPage < pages.lastIndex -> send(ReaderIntent.SetPage(currentPage + 1))
+                                            currentChapter < lastChapter -> goTo(currentChapter + 1)
+                                        }
                                     }
-                                    // Keep the chrome-toggle hit area at the bottom edge.
-                                    // Taps in the middle of the page do not open the menu/bars.
-                                    y > size.height * 0.82f -> send(ReaderIntent.ToggleBars)
+                                    else -> send(ReaderIntent.ToggleBars)
                                 }
                             }
                         }
@@ -201,8 +194,8 @@ fun ReaderScreen(
                             style = pageTextStyle,
                             modifier = Modifier.padding(vertical = 10.dp)
                         )
-                        pageBlock.fullHighlight -> funda.ui.components.HighlightedParagraph(pageBlock.text)
-                        else -> funda.ui.components.InlineHighlight(
+                        pageBlock.fullHighlight -> textforge.ui.components.HighlightedParagraph(pageBlock.text)
+                        else -> textforge.ui.components.InlineHighlight(
                             text = pageBlock.text,
                             style = pageTextStyle,
                             modifier = Modifier.padding(vertical = 8.dp)

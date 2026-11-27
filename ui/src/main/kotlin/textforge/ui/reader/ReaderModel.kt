@@ -1,6 +1,7 @@
-package funda.ui.reader
+package textforge.ui.reader
 
 import android.content.Context
+import android.util.LruCache
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,10 +15,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import funda.parser.ChapterIndex
-import funda.storage.NovelStore
-import funda.storage.ReadingProgress
-import funda.ui.dictionary.StarDictManager
+import textforge.parser.ChapterIndex
+import textforge.storage.NovelStore
+import textforge.storage.ReadingProgress
+import textforge.ui.dictionary.StarDictManager
 
 /** All reader-facing values live in this one immutable snapshot. */
 data class ReaderState(
@@ -121,7 +122,8 @@ fun reduceReaderState(state: ReaderState, intent: ReaderIntent): ReaderState = w
             chapter = target,
             page = state.pagesByChapter[target] ?: 0,
             chapterBlocks = emptyList(),
-            isLoadingChapter = true
+            isLoadingChapter = true,
+            showMenu = false
         )
     }
     is ReaderIntent.SetPage -> state.copy(page = intent.page.coerceAtLeast(0))
@@ -160,12 +162,15 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
     private var searchJob: Job? = null
     private var openJob: Job? = null
     private val progressMutex = Mutex()
+    // Parsed blocks for at most three chapters (previous / current / next), memory only.
+    private val blockCache = LruCache<Int, List<ChapterBlock>>(3)
     private var progressVersion = 0L
 //cleans trailing , . ' "
     private fun cleanWord(raw: String): String {
     return raw
         .trim()
-        .trim { it in ",.'\":;!?()[]{}â€œâ€â€˜â€™Â«Â»â€”-â€“" }
+        .trim(',', '.', '\'', '"', ':', ';', '!', '?', '(', ')', '[', ']', '{', '}',
+            '“', '”', '‘', '’', '«', '»', '—', '-', '–')
         .trim()
 }
 
@@ -197,6 +202,7 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
 
     private fun openNovel(id: String) {
         if (id.isBlank() || mutableState.value.novelId == id && !mutableState.value.isLoading) return
+        blockCache.evictAll()
         reduce(ReaderIntent.Open(id))
         openJob?.cancel()
         openJob = viewModelScope.launch {
@@ -220,12 +226,20 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
 
     private fun loadChapter(novelId: String, chapter: Int) {
         chapterJob?.cancel()
+        // Cache hit (prefetched neighbour or revisit): no disk, no parse, no pause.
+        blockCache.get(chapter)?.let { cached ->
+            reduce(ReaderIntent.ChapterLoaded(chapter, cached))
+            return
+        }
         chapterJob = viewModelScope.launch {
             runCatching {
+                val index = mutableState.value.chapters.getOrNull(chapter)
+                    ?: error("Chapter $chapter does not exist")
                 withContext(Dispatchers.IO) {
-                    NovelStore.getChapterBlocks(appContext, novelId, chapter).toReaderBlocks()
+                    NovelStore.getChapterBlocks(appContext, novelId, index).toReaderBlocks()
                 }
             }.onSuccess { blocks ->
+                if (mutableState.value.novelId == novelId) blockCache.put(chapter, blocks)
                 if (mutableState.value.novelId == novelId && mutableState.value.chapter == chapter) {
                     reduce(ReaderIntent.ChapterLoaded(chapter, blocks))
                 }
@@ -236,6 +250,24 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
                 }
             }
         }
+    }
+
+    /** Blocks for any chapter, from the 3-chapter cache or disk. Used for background prefetch. */
+    suspend fun blocksFor(chapter: Int): List<ChapterBlock>? {
+        val snapshot = mutableState.value
+        val index = snapshot.chapters.getOrNull(chapter) ?: return null
+        blockCache.get(chapter)?.let { return it }
+        val blocks = try {
+            withContext(Dispatchers.IO) {
+                NovelStore.getChapterBlocks(appContext, snapshot.novelId, index).toReaderBlocks()
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            return null
+        }
+        if (mutableState.value.novelId == snapshot.novelId) blockCache.put(chapter, blocks)
+        return blocks
     }
 
     private fun search(query: String) {
@@ -250,11 +282,11 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
                         // Search scans sequentially and holds only the chapter currently being parsed.
                         for (chapter in snapshot.chapters) {
                             if (size >= 200) break
-                            val blocks = NovelStore.getChapterBlocks(appContext, snapshot.novelId, chapter.number)
+                            val blocks = NovelStore.getChapterBlocks(appContext, snapshot.novelId, chapter)
                             for (block in blocks) {
                                 val body = when (block) {
-                                    is funda.parser.NovelBlock.Heading -> block.title
-                                    is funda.parser.NovelBlock.Paragraph -> block.segments.joinToString("") { it.text }
+                                    is textforge.parser.NovelBlock.Heading -> block.title
+                                    is textforge.parser.NovelBlock.Paragraph -> block.segments.joinToString("") { it.text }
                                 }
                                 var from = 0
                                 while (from < body.length && size < 200) {
@@ -333,15 +365,15 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
 }
 
 /** Convert parser output once at the data boundary; no JSON serialization/cache layer. */
-private fun List<funda.parser.NovelBlock>.toReaderBlocks(): List<ChapterBlock> = map { block ->
+private fun List<textforge.parser.NovelBlock>.toReaderBlocks(): List<ChapterBlock> = map { block ->
     when (block) {
-        is funda.parser.NovelBlock.Heading -> ChapterBlock(
+        is textforge.parser.NovelBlock.Heading -> ChapterBlock(
             heading = true,
             title = block.title,
             fullHighlight = false,
             segments = emptyList()
         )
-        is funda.parser.NovelBlock.Paragraph -> ChapterBlock(
+        is textforge.parser.NovelBlock.Paragraph -> ChapterBlock(
             heading = false,
             title = "",
             fullHighlight = block.fullHighlight,
