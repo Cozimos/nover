@@ -353,18 +353,28 @@ internal fun BoxScope.ReaderPanels(
                     OutlinedTextField(
                         value = state.searchText,
                         onValueChange = { dispatch(ReaderIntent.SetSearchText(it)) },
-                        label = { Text("Find") }
+                        label = { Text("Find") },
+                        enabled = !state.isReplacing
                     )
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = state.replaceText,
                         onValueChange = { dispatch(ReaderIntent.SetReplaceText(it)) },
-                        label = { Text("Replace with") }
+                        label = { Text("Replace with") },
+                        enabled = !state.isReplacing
                     )
+                    state.replaceStatus?.let { status ->
+                        Text(status, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { dispatch(ReaderIntent.ShowReplace(false)) }) { Text("Replace") }
+                TextButton(
+                    onClick = { dispatch(ReaderIntent.ReplaceInCurrentChapter) },
+                    enabled = !state.isReplacing && state.searchText.isNotEmpty()
+                ) {
+                    Text(if (state.isReplacing) "Replacing…" else "Replace in chapter")
+                }
             }
         )
     }

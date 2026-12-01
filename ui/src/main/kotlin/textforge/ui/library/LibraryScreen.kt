@@ -1,6 +1,7 @@
 package textforge.ui.library
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -145,11 +146,14 @@ fun LibraryScreen(
     val model: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory(context))
     val state by model.state.collectAsState()
     val dispatch: (LibraryIntent) -> Unit = model::dispatch
-    fun importUri(uri: Uri) {
+    fun importUri(uri: Uri, grantedFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION) {
+        val accessFlags = grantedFlags and
+            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, accessFlags)
+        }.recoverCatching {
             context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
         dispatch(LibraryIntent.Import(uri))
@@ -158,7 +162,7 @@ fun LibraryScreen(
     LaunchedEffect(Unit) { dispatch(LibraryIntent.Refresh) }
     LaunchedEffect(incomingUri) {
         incomingUri?.let {
-            importUri(it)
+            importUri(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             onIncomingUriConsumed()
         }
     }
@@ -269,16 +273,29 @@ fun LibraryScreen(
 @Composable
 fun NovelFilePicker(
     importing: Boolean,
-    onSelected: (Uri) -> Unit
+    onSelected: (Uri, Int) -> Unit
 ) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        onSelected(uri)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val uri = data.data ?: return@rememberLauncherForActivityResult
+            onSelected(uri, data.flags)
+        }
     }
     if (importing) {
         Text("Importing… keep the app open")
     } else {
-        Button(onClick = { picker.launch(arrayOf("text/*", "text/markdown")) }) {
+        Button(onClick = {
+            picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/*"
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                )
+            })
+        }) {
             Text("Import novel")
         }
     }

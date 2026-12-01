@@ -128,6 +128,79 @@ object NovelStore {
         }
     }
 
+    /**
+     * Replaces every case-insensitive occurrence inside one chapter of the original
+     * SAF document. The local reader copy and chapter index are updated only after
+     * the original document provider confirms the write.
+     */
+    fun replaceInOriginalChapter(
+        context: Context,
+        id: String,
+        chapterNumber: Int,
+        find: String,
+        replacement: String
+    ): Int {
+        require(find.isNotEmpty()) { "Find text cannot be empty" }
+
+        val directory = folder(context, id)
+        val metadata = JSONObject(File(directory, "metadata.json").readText())
+        val sourceUri = Uri.parse(metadata.getString("sourceUri"))
+        val originalBytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+            ?: error("Unable to read the original novel file")
+
+        val originalChapters = ChapterIndexer.index(originalBytes)
+        val targetChapter = originalChapters.getOrNull(chapterNumber)
+            ?: error("The current chapter no longer exists in the original file")
+        val savedChapters = getChapters(context, id)
+        val savedTitle = savedChapters.getOrNull(chapterNumber)?.title
+            ?: error("The current chapter no longer exists in FunDa's library")
+        if (targetChapter.title != savedTitle) {
+            error("The original file's chapter structure has changed. Re-import the novel before replacing text.")
+        }
+
+        val start = targetChapter.startByte.toInt()
+        val end = targetChapter.endByte.toInt()
+        val chapterText = String(originalBytes, start, end - start, Charsets.UTF_8)
+        val pattern = Regex(Regex.escape(find), RegexOption.IGNORE_CASE)
+        val count = pattern.findAll(chapterText).count()
+        if (count == 0) return 0
+
+        val updatedChapter = pattern.replace(chapterText) { replacement }
+        val updatedBytes = originalBytes.copyOfRange(0, start) +
+            updatedChapter.toByteArray(Charsets.UTF_8) +
+            originalBytes.copyOfRange(end, originalBytes.size)
+
+        val output = context.contentResolver.openOutputStream(sourceUri, "wt")
+            ?: error("The original file provider does not allow writing")
+        output.use { stream ->
+            stream.write(updatedBytes)
+            stream.flush()
+        }
+
+        // Keep the reader's local working copy in sync with the successfully edited original.
+        val localSource = File(directory, "source.md")
+        val temporarySource = File(directory, "source.md.tmp")
+        temporarySource.writeBytes(updatedBytes)
+        if (!temporarySource.renameTo(localSource)) {
+            localSource.writeBytes(updatedBytes)
+            temporarySource.delete()
+        }
+
+        val refreshedChapters = ChapterIndexer.index(updatedBytes)
+        val refreshedIndex = JSONArray().apply {
+            refreshedChapters.forEach { chapter ->
+                put(JSONObject().apply {
+                    put("number", chapter.number)
+                    put("title", chapter.title)
+                    put("startByte", chapter.startByte)
+                    put("endByte", chapter.endByte)
+                })
+            }
+        }
+        JSONObject().put("chapters", refreshedIndex).write(File(directory, "index.json"))
+        return count
+    }
+
     /** Read and parse exactly one chapter by index (re-reads index.json). */
     fun getChapterBlocks(context: Context, id: String, chapter: Int): List<NovelBlock> {
         val metadata = getChapters(context, id).getOrNull(chapter)

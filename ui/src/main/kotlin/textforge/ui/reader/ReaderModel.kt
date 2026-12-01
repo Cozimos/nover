@@ -43,6 +43,8 @@ data class ReaderState(
     val dictionaryName: String? = null,
     val searchText: String = "",
     val replaceText: String = "",
+    val replaceStatus: String? = null,
+    val isReplacing: Boolean = false,
     val tocPage: Int = 0,
     val searchResults: List<ReaderSearchResult> = emptyList(),
     val isSearching: Boolean = false,
@@ -88,6 +90,9 @@ sealed interface ReaderIntent {
     data class LookupWord(val word: String) : ReaderIntent
     data class SetSearchText(val text: String) : ReaderIntent
     data class SetReplaceText(val text: String) : ReaderIntent
+    data object ReplaceInCurrentChapter : ReaderIntent
+    data class ReplaceApplied(val count: Int, val chapters: List<ChapterIndex>) : ReaderIntent
+    data class ReplaceFailed(val message: String) : ReaderIntent
     data class SetTocPage(val page: Int) : ReaderIntent
     data class Search(val query: String) : ReaderIntent
     data class SearchCompleted(val results: List<ReaderSearchResult>) : ReaderIntent
@@ -144,6 +149,23 @@ fun reduceReaderState(state: ReaderState, intent: ReaderIntent): ReaderState = w
     is ReaderIntent.ImportDictionary, is ReaderIntent.LookupWord -> state
     is ReaderIntent.SetSearchText -> state.copy(searchText = intent.text)
     is ReaderIntent.SetReplaceText -> state.copy(replaceText = intent.text)
+    ReaderIntent.ReplaceInCurrentChapter -> state.copy(isReplacing = true, replaceStatus = null)
+    is ReaderIntent.ReplaceApplied -> if (intent.count == 0) {
+        state.copy(isReplacing = false, replaceStatus = "No matches in this chapter")
+    } else {
+        state.copy(
+            chapters = intent.chapters,
+            chapterBlocks = emptyList(),
+            page = 0,
+            pagesByChapter = emptyMap(),
+            isLoadingChapter = true,
+            isReplacing = false,
+            replaceStatus = "Replaced ${intent.count} occurrence(s)",
+            searchResults = emptyList(),
+            isSearching = false
+        )
+    }
+    is ReaderIntent.ReplaceFailed -> state.copy(isReplacing = false, replaceStatus = intent.message)
     is ReaderIntent.SetTocPage -> state.copy(tocPage = intent.page.coerceAtLeast(0))
     is ReaderIntent.Search -> state.copy(searchText = intent.query, isSearching = true, searchResults = emptyList(), searchError = null)
     is ReaderIntent.SearchCompleted -> state.copy(isSearching = false, searchResults = intent.results)
@@ -189,6 +211,7 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
                 persistProgress(mutableState.value)
             }
             is ReaderIntent.Search -> search(intent.query)
+            ReaderIntent.ReplaceInCurrentChapter -> replaceInCurrentChapter()
             is ReaderIntent.ImportDictionary -> importDictionary(intent.uri)
             // cleanWord
             is ReaderIntent.LookupWord -> lookupWord(cleanWord(intent.word))
@@ -306,6 +329,58 @@ class ReaderViewModel(private val appContext: Context) : ViewModel() {
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 reduce(ReaderIntent.SearchFailed(error.message ?: "Search failed"))
+            }
+        }
+    }
+
+    private var replaceJob: Job? = null
+
+    private fun replaceInCurrentChapter() {
+        val snapshot = mutableState.value
+        if (snapshot.novelId.isBlank() || snapshot.chapters.isEmpty()) return
+        if (snapshot.searchText.isEmpty()) {
+            reduce(ReaderIntent.ReplaceFailed("Enter text to find"))
+            return
+        }
+
+        replaceJob?.cancel()
+        reduce(ReaderIntent.ReplaceInCurrentChapter)
+        replaceJob = viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    NovelStore.replaceInOriginalChapter(
+                        appContext,
+                        snapshot.novelId,
+                        snapshot.chapter,
+                        snapshot.searchText,
+                        snapshot.replaceText
+                    )
+                }
+            }.onSuccess { count ->
+                if (mutableState.value.novelId != snapshot.novelId) return@onSuccess
+                val refreshedChapters = if (count > 0) {
+                    withContext(Dispatchers.IO) {
+                        NovelStore.getChapters(appContext, snapshot.novelId)
+                    }
+                } else {
+                    snapshot.chapters
+                }
+
+                if (count > 0) {
+                    chapterJob?.cancel()
+                    blockCache.evictAll()
+                    searchJob?.cancel()
+                }
+                reduce(ReaderIntent.ReplaceApplied(count, refreshedChapters))
+                if (count > 0) {
+                    persistProgress(mutableState.value)
+                    loadChapter(snapshot.novelId, snapshot.chapter)
+                }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (mutableState.value.novelId == snapshot.novelId) {
+                    reduce(ReaderIntent.ReplaceFailed(error.message ?: "Replace failed"))
+                }
             }
         }
     }
